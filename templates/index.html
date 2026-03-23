@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Ultra-Advanced Cloud File Manager</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="container">
+    <h2>Ultra-Advanced Cloud File Manager</h2>
+
+    <input type="text" id="searchInput" class="form-control search-box" placeholder="Search files...">
+
+    <div class="sort-buttons mb-3">
+        <button class="btn btn-sm btn-primary" onclick="sortFiles('name')">Sort by Name</button>
+        <button class="btn btn-sm btn-primary" onclick="sortFiles('size')">Sort by Size</button>
+        <button class="btn btn-sm btn-primary" onclick="sortFiles('date')">Sort by Date</button>
+    </div>
+
+    <div class="drop-zone" id="dropZone">Drag & Drop files here or click to upload</div>
+    <input type="file" id="fileInput" multiple style="display:none;">
+
+    <div id="progressContainer"></div>
+
+    <div id="fileList">
+        {% for file in files %}
+        <div class="file-card" data-name="{{ file }}" data-size="{{ os.path.getsize(UPLOAD_FOLDER+'/'+file) }}" data-date="{{ os.path.getmtime(UPLOAD_FOLDER+'/'+file) }}">
+            <div class="file-info">
+                {% if file.lower().endswith(('.png','.jpg','.jpeg','.gif')) %}
+                    <img src="/cloud_storage/{{ file }}" alt="{{ file }}">
+                {% elif file.lower().endswith('.pdf') %} 📄
+                {% elif file.lower().endswith(('.doc','.docx')) %} 📝
+                {% elif file.lower().endswith(('.mp3','.wav')) %} 🎵
+                {% elif file.lower().endswith(('.mp4','.mov')) %} 🎬
+                {% else %} 📁
+                {% endif %}
+                <span>{{ file }}</span>
+                <small>({{ (os.path.getsize(UPLOAD_FOLDER + '/' + file)/1024)|round(2) }} KB)</small>
+            </div>
+            <div>
+                <a href="/download/{{ file }}" class="btn btn-sm btn-success">Download</a>
+                <a href="/delete/{{ file }}" class="btn btn-sm btn-danger" onclick="return confirm('Delete this file?')">Delete</a>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<script>
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const progressContainer = document.getElementById('progressContainer');
+
+dropZone.addEventListener('click', ()=>fileInput.click());
+dropZone.addEventListener('dragover', e=>{ e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', ()=>dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e=>{ e.preventDefault(); dropZone.classList.remove('dragover'); uploadFiles(e.dataTransfer.files); });
+fileInput.addEventListener('change', ()=>uploadFiles(fileInput.files));
+
+function uploadFiles(files){
+    for(let i=0;i<files.length;i++){
+        const file = files[i];
+        const progressDiv = document.createElement('div');
+        progressDiv.classList.add('progress','mb-2');
+        progressDiv.innerHTML = `<div class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width:0%">0%</div>
+                                 <span style="margin-left:10px;">${file.name} (${(file.size/1024).toFixed(2)} KB)</span>`;
+        progressContainer.appendChild(progressDiv);
+        const fill = progressDiv.querySelector('.progress-bar');
+        const formData = new FormData();
+        formData.append('file', file);
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST','/upload',true);
+        xhr.upload.addEventListener('progress', e=>{
+            if(e.lengthComputable){
+                const percent = Math.round((e.loaded/e.total)*100);
+                fill.style.width = percent + '%';
+                fill.innerText = percent + '%';
+            }
+        });
+        xhr.onload = ()=>{
+            if(xhr.status===200 && i===files.length-1) window.location.reload();
+        };
+        xhr.send(formData);
+    }
+}
+
+// Search
+document.getElementById('searchInput').addEventListener('input', ()=>{
+    const filter = document.getElementById('searchInput').value.toLowerCase();
+    document.querySelectorAll('#fileList .file-card').forEach(item=>{
+        const name = item.querySelector('.file-info span').innerText.toLowerCase();
+        item.style.display = name.includes(filter)?'':'none';
+    });
+});
+
+// Sorting
+function sortFiles(type){
+    const list = Array.from(document.querySelectorAll('#fileList .file-card'));
+    list.sort((a,b)=>{
+        if(type==='name') return a.dataset.name.localeCompare(b.dataset.name);
+        if(type==='size') return a.dataset.size - b.dataset.size;
+        if(type==='date') return b.dataset.date - a.dataset.date;
+    });
+    const container = document.getElementById('fileList');
+    list.forEach(item=>container.appendChild(item));
+}
+</script>
+</body>
+</html>
